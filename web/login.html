@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Monit-r girişi</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%230b6250'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="login">
+<main>
+  <h1>Monit-r</h1>
+  <form method="post" action="login">
+    <label for="password">Yönetici parolası</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required autofocus{{if .}} aria-invalid="true" aria-describedby="err"{{end}}>
+    {{if .}}<p id="err" role="alert">{{.}}</p>{{end}}
+    <button>Giriş yap</button>
+  </form>
+</main>
+</body>
+</html>

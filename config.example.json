@@ -1,0 +1,11 @@
+{
+  "listen": "127.0.0.1:8090",
+  "password": "",
+  "interval_seconds": 30,
+  "timeout_seconds": 10,
+  "disks": ["/"],
+  "sites": [
+    { "name": "Ana site", "url": "https://example.com" },
+    { "name": "API", "url": "https://example.com/health", "expect": 200 }
+  ]
+}

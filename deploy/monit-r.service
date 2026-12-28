@@ -1,0 +1,24 @@
+[Unit]
+Description=Monit-r site ve sunucu izleme
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/monit-r -config %d/config.json
+# Ayar dosyası root'a ait ve 0600 kalabilir; systemd servise salt okunur aktarır.
+LoadCredential=config.json:/etc/monit-r/config.json
+Restart=on-failure
+RestartSec=5
+DynamicUser=yes
+MemoryMax=64M
+ProtectSystem=strict
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Monit-r</title>
+<link rel="icon" id="favicon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body data-level="pending">
+<header class="band">
+  <div class="wrap">
+    <div class="bar">
+      <p><strong>Monit-r</strong> <span id="host"></span></p>
+      <form method="post" action="logout"><button>Çıkış yap</button></form>
+    </div>
+    <div class="diagnosis" aria-live="polite">
+      <h1 id="headline">Yükleniyor</h1>
+      <ul id="issues"></ul>
+    </div>
+    <p id="updated"></p>
+  </div>
+</header>
+
+<main class="wrap" id="main" hidden>
+  <fieldset class="range">
+    <legend class="sr">Zaman aralığı</legend>
+    <label><input type="radio" name="range" value="1h"><span>Son 1 saat</span></label>
+    <label><input type="radio" name="range" value="6h"><span>6 saat</span></label>
+    <label><input type="radio" name="range" value="24h"><span>24 saat</span></label>
+  </fieldset>
+
+  <div id="body">
+    <section aria-labelledby="h-sites">
+      <h2 id="h-sites">Siteler</h2>
+      <ul class="sites" id="sites"></ul>
+      <p class="empty" id="no-sites" hidden>Henüz site eklenmemiş. <code>config.json</code> içindeki <code>sites</code> listesine adres ekleyip servisi yeniden başlatın.</p>
+    </section>
+
+    <section aria-labelledby="h-server">
+      <h2 id="h-server">Sunucu</h2>
+      <div class="resources">
+        <figure>
+          <figcaption>İşlemci <span id="cpu-note"></span></figcaption>
+          <p class="figure" id="cpu-now"></p>
+          <div class="chart" id="cpu-chart"></div>
+        </figure>
+        <figure>
+          <figcaption>Bellek <span id="mem-note"></span></figcaption>
+          <p class="figure" id="mem-now"></p>
+          <div class="chart" id="mem-chart"></div>
+        </figure>
+      </div>
+      <ul class="disks" id="disks"></ul>
+    </section>
+
+    <section aria-labelledby="h-outages">
+      <h2 id="h-outages">Kesintiler</h2>
+      <p class="empty" id="no-outages">Bu aralıkta kesinti kaydedilmedi.</p>
+      <div class="scroll" id="outages-box" hidden>
+        <table>
+          <thead><tr><th>Site</th><th>Başlangıç</th><th>Süre</th><th>Neden</th></tr></thead>
+          <tbody id="outages"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <details id="data">
+      <summary>Tüm değerleri tablo olarak göster</summary>
+      <div class="scroll"><table class="num"><thead id="data-head"></thead><tbody id="data-body"></tbody></table></div>
+    </details>
+  </div>
+</main>
+<div id="tip" role="status" hidden></div>
+</body>
+</html>
