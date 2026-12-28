@@ -4,6 +4,7 @@
   "interval_seconds": 30,
   "timeout_seconds": 10,
   "disks": ["/"],
+  "telegram": { "bot_token": "", "chat_id": "" },
   "sites": [
     { "name": "Ana site", "url": "https://example.com" },
     { "name": "API", "url": "https://example.com/health", "expect": 200 }

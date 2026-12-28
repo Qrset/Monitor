@@ -1,2 +1,3 @@
-/monit-r
+/monitor
 /config.json
+/events.jsonl*

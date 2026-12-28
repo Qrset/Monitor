@@ -75,6 +75,9 @@ type statusResponse struct {
 	History  sysHistory   `json:"history"`
 	Sites    []siteStatus `json:"sites"`
 	Outages  []outage     `json:"outages"`
+	// EventsVersion değişince arayüz olay kaydını yeniden ister.
+	EventsVersion uint64         `json:"eventsVersion"`
+	Telegram      telegramStatus `json:"telegram"`
 }
 
 // window, aralığı kova sınırlarına hizalar; böylece her yenilemede grafik titremez.
@@ -144,7 +147,7 @@ func summarizeSite(cfg SiteConfig, checks []check, expiry, now time.Time, start,
 		s.Level = levelCritical
 	}
 	if !expiry.IsZero() {
-		d := int(math.Floor(expiry.Sub(now).Hours() / 24))
+		d := certDays(expiry, now)
 		s.CertDays = &d
 	}
 
@@ -202,7 +205,10 @@ func findOutages(site string, checks []check, since int64) []outage {
 	return out
 }
 
-type load struct{ cpu, mem float64 }
+type load struct {
+	cpu, mem float64
+	full     bool // örnekler pencerenin neredeyse tamamını kapsıyor
+}
 
 func recentLoad(samples []sysSample, now time.Time) load {
 	since := now.Add(-loadWindow).Unix()
@@ -212,11 +218,48 @@ func recentLoad(samples []sysSample, now time.Time) load {
 		l.cpu += float64(samples[i].cpu)
 		l.mem += float64(samples[i].mem)
 		n++
+		l.full = samples[i].at <= since+int64(loadWindow/time.Second)/5
 	}
 	if n > 0 {
 		l.cpu, l.mem = l.cpu/n, l.mem/n
 	}
 	return l
+}
+
+func certDays(expiry, now time.Time) int {
+	return int(math.Floor(expiry.Sub(now).Hours() / 24))
+}
+
+func certLevel(days int) level {
+	switch {
+	case days < certCritDays:
+		return levelCritical
+	case days < certWarnDays:
+		return levelWarn
+	}
+	return levelOK
+}
+
+func certText(site string, days int) string {
+	switch {
+	case days < 0:
+		return site + ": SSL sertifikasının süresi dolmuş"
+	case days == 0:
+		return site + ": SSL sertifikası bugün doluyor"
+	}
+	return fmt.Sprintf("%s: SSL sertifikasının bitmesine %d gün kaldı", site, days)
+}
+
+func diskText(d DiskUsage) string {
+	return fmt.Sprintf("%s diski %%%.0f dolu", d.Path, math.Floor(d.Pct))
+}
+
+func memText(avg load) string {
+	return fmt.Sprintf("Bellek son 5 dakikada ortalama %%%.0f dolu", math.Floor(avg.mem))
+}
+
+func cpuText(avg load) string {
+	return fmt.Sprintf("İşlemci son 5 dakikada ortalama %%%.0f yükte", math.Floor(avg.cpu))
 }
 
 func severity(pct float64) level {
@@ -248,18 +291,9 @@ func diagnose(sys SystemNow, avg load, sites []siteStatus, sysReady bool) (level
 		case levelWarn:
 			add(levelWarn, "%s son kontrolde başarısız oldu: %s", s.Name, s.Reason)
 		}
-		if s.CertDays != nil && *s.CertDays < certWarnDays {
-			l := levelWarn
-			if *s.CertDays < certCritDays {
-				l = levelCritical
-			}
-			switch {
-			case *s.CertDays < 0:
-				add(l, "%s: SSL sertifikasının süresi dolmuş", s.Name)
-			case *s.CertDays == 0:
-				add(l, "%s: SSL sertifikası bugün doluyor", s.Name)
-			default:
-				add(l, "%s: SSL sertifikasının bitmesine %d gün kaldı", s.Name, *s.CertDays)
+		if s.CertDays != nil {
+			if l := certLevel(*s.CertDays); l != levelOK {
+				add(l, "%s", certText(s.Name, *s.CertDays))
 			}
 		}
 	}
@@ -267,14 +301,14 @@ func diagnose(sys SystemNow, avg load, sites []siteStatus, sysReady bool) (level
 		if d.Error != "" {
 			add(levelWarn, "%s diski okunamadı", d.Path)
 		} else if l := severity(d.Pct); l != levelOK {
-			add(l, "%s diski %%%.0f dolu", d.Path, math.Floor(d.Pct))
+			add(l, "%s", diskText(d))
 		}
 	}
 	if l := severity(avg.mem); l != levelOK {
-		add(l, "Bellek son 5 dakikada ortalama %%%.0f dolu", math.Floor(avg.mem))
+		add(l, "%s", memText(avg))
 	}
 	if l := severity(avg.cpu); l != levelOK {
-		add(l, "İşlemci son 5 dakikada ortalama %%%.0f yükte", math.Floor(avg.cpu))
+		add(l, "%s", cpuText(avg))
 	}
 	sort.SliceStable(issues, func(i, j int) bool {
 		return issues[i].Level == levelCritical && issues[j].Level != levelCritical

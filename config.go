@@ -1,10 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/url"
 	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -18,6 +21,37 @@ type SiteConfig struct {
 	Expect int `json:"expect"`
 }
 
+type TelegramConfig struct {
+	BotToken string `json:"bot_token"`
+	ChatID   chatID `json:"chat_id"`
+}
+
+// chatID hem 12345 hem "12345" veya "@kanal" olarak yazılabilir.
+type chatID string
+
+func (c *chatID) UnmarshalJSON(b []byte) error {
+	var v any
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	if err := dec.Decode(&v); err != nil {
+		return err
+	}
+	switch v := v.(type) {
+	case string:
+		*c = chatID(strings.TrimSpace(v))
+	case json.Number:
+		*c = chatID(v)
+	default:
+		return fmt.Errorf("chat_id sayı veya metin olmalı")
+	}
+	return nil
+}
+
+var (
+	botTokenPattern = regexp.MustCompile(`^[0-9]+:[A-Za-z0-9_-]+$`)
+	chatIDPattern   = regexp.MustCompile(`^(-?[0-9]+|@[A-Za-z0-9_]+)$`)
+)
+
 type Config struct {
 	Listen          string       `json:"listen"`
 	Password        string       `json:"password"`
@@ -25,6 +59,9 @@ type Config struct {
 	TimeoutSeconds  int          `json:"timeout_seconds"`
 	Disks           []string     `json:"disks"`
 	Sites           []SiteConfig `json:"sites"`
+	// LogFile, olay kaydı dosyasıdır. Boşsa kayıt yalnızca bellekte tutulur.
+	LogFile  string         `json:"log_file"`
+	Telegram TelegramConfig `json:"telegram"`
 }
 
 func (c *Config) Interval() time.Duration { return time.Duration(c.IntervalSeconds) * time.Second }
@@ -42,13 +79,15 @@ func loadConfig(path string) (*Config, error) {
 		IntervalSeconds: 30,
 		TimeoutSeconds:  10,
 		Disks:           []string{"/"},
+		// systemd, StateDirectory= ayarını bu değişkenle bildirir.
+		LogFile: filepath.Join(os.Getenv("STATE_DIRECTORY"), "events.jsonl"),
 	}
 	dec := json.NewDecoder(f)
 	dec.DisallowUnknownFields() // yazım hatası sessizce yutulmasın
 	if err := dec.Decode(cfg); err != nil {
 		return nil, fmt.Errorf("%s okunamadı: %w", path, err)
 	}
-	if p := os.Getenv("MONITR_PASSWORD"); p != "" {
+	if p := os.Getenv("MONITOR_PASSWORD"); p != "" {
 		cfg.Password = p
 	}
 	if err := cfg.validate(); err != nil {
@@ -66,6 +105,14 @@ func (c *Config) validate() error {
 	}
 	if c.TimeoutSeconds < 1 {
 		return fmt.Errorf("timeout_seconds en az 1 olmalı")
+	}
+	if tg := c.Telegram; tg != (TelegramConfig{}) {
+		if !botTokenPattern.MatchString(tg.BotToken) {
+			return fmt.Errorf("telegram.bot_token eksik veya hatalı; BotFather'ın verdiği 123456:ABC... biçimindeki değeri yazın")
+		}
+		if !chatIDPattern.MatchString(string(tg.ChatID)) {
+			return fmt.Errorf("telegram.chat_id eksik veya hatalı")
+		}
 	}
 	for i := range c.Sites {
 		s := &c.Sites[i]

@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"embed"
 	"encoding/json"
+	"fmt"
 	"html/template"
 	"net"
 	"net/http"
@@ -20,7 +21,7 @@ var webFS embed.FS
 var loginPage = template.Must(template.ParseFS(webFS, "web/login.html"))
 
 const (
-	cookieName   = "monitr_session"
+	cookieName   = "monitor_session"
 	sessionTTL   = 7 * 24 * time.Hour
 	maxAttempts  = 10
 	attemptReset = 10 * time.Minute
@@ -29,25 +30,30 @@ const (
 var spans = map[string]time.Duration{"1h": time.Hour, "6h": 6 * time.Hour, "24h": 24 * time.Hour}
 
 type attempts struct {
-	count int
-	until time.Time
+	count  int
+	until  time.Time
+	logged bool // engelleme olay kaydına bir kez yazılır
 }
 
 type Server struct {
 	passHash [32]byte
 	sys      *SystemMonitor
 	sites    []*SiteMonitor
+	events   *EventLog
+	telegram *Telegram
 
 	mu       sync.Mutex
 	sessions map[string]time.Time
 	attempts map[string]attempts
 }
 
-func newServer(password string, sys *SystemMonitor, sites []*SiteMonitor) *Server {
+func newServer(password string, sys *SystemMonitor, sites []*SiteMonitor, events *EventLog, tg *Telegram) *Server {
 	return &Server{
 		passHash: sha256.Sum256([]byte(password)),
 		sys:      sys,
 		sites:    sites,
+		events:   events,
+		telegram: tg,
 		sessions: map[string]time.Time{},
 		attempts: map[string]attempts{},
 	}
@@ -59,7 +65,8 @@ func (s *Server) handler() http.Handler {
 	mux.HandleFunc("GET /login", func(w http.ResponseWriter, r *http.Request) { redirectHome(w) })
 	mux.HandleFunc("POST /login", s.login)
 	mux.HandleFunc("POST /logout", s.logout)
-	mux.HandleFunc("GET /api/status", s.status)
+	mux.HandleFunc("GET /api/status", s.api(s.status))
+	mux.HandleFunc("GET /api/events", s.api(func(*http.Request) any { return s.events.list() }))
 	for _, f := range []string{"style.css", "app.js", "fonts/instrument-sans-latin.woff2", "fonts/instrument-sans-latin-ext.woff2"} {
 		mux.HandleFunc("GET /"+f, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Cache-Control", "no-cache")
@@ -99,18 +106,26 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 	http.ServeFileFS(w, r, webFS, "web/dashboard.html")
 }
 
-func (s *Server) status(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
-	if !s.authed(r) {
-		http.Error(w, "oturum gerekli", http.StatusUnauthorized)
-		return
+func (s *Server) api(data func(*http.Request) any) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		if !s.authed(r) {
+			http.Error(w, "oturum gerekli", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		json.NewEncoder(w).Encode(data(r))
 	}
+}
+
+func (s *Server) status(r *http.Request) any {
 	span, ok := spans[r.URL.Query().Get("range")]
 	if !ok {
 		span = time.Hour
 	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	json.NewEncoder(w).Encode(buildStatus(time.Now(), span, s.sys, s.sites))
+	st := buildStatus(time.Now(), span, s.sys, s.sites)
+	st.EventsVersion, st.Telegram = s.events.version(), s.telegram.status()
+	return st
 }
 
 func renderLogin(w http.ResponseWriter, code int, msg string) {
@@ -129,6 +144,9 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
 	got := sha256.Sum256([]byte(r.PostFormValue("password")))
 	if subtle.ConstantTimeCompare(got[:], s.passHash[:]) != 1 {
+		if s.lockedOut(ip) {
+			s.events.add(kindService, levelWarn, fmt.Sprintf("%s adresi %d hatalı parola denemesi nedeniyle geçici olarak engellendi", ip, maxAttempts))
+		}
 		renderLogin(w, http.StatusUnauthorized, "Parola yanlış.")
 		return
 	}
@@ -145,6 +163,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	s.sessions[token] = now.Add(sessionTTL)
 	s.mu.Unlock()
 
+	s.events.add(kindService, levelInfo, "Yönetici girişi yapıldı, adres "+ip)
 	http.SetCookie(w, sessionCookie(r, token, int(sessionTTL/time.Second)))
 	redirectHome(w)
 }
@@ -197,6 +216,19 @@ func (s *Server) allowAttempt(ip string) bool {
 		return false
 	}
 	a.count++
+	s.attempts[ip] = a
+	return true
+}
+
+// lockedOut, adresin hakkı bu denemeyle bittiyse bir kez true döner.
+func (s *Server) lockedOut(ip string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a := s.attempts[ip]
+	if a.count < maxAttempts || a.logged {
+		return false
+	}
+	a.logged = true
 	s.attempts[ip] = a
 	return true
 }

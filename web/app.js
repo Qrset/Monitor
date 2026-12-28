@@ -4,11 +4,13 @@ const REFRESH_MS = 5000;
 const SPAN = { "1h": 3600, "6h": 21600, "24h": 86400 };
 const BAND = { ok: "#0b6250", warn: "#f7b92b", critical: "#b92a2c", pending: "#4b5d63" };
 const LEVEL_TEXT = { ok: "Çalışıyor", warn: "Son kontrol başarısız", critical: "Çalışmıyor", pending: "Kontrol ediliyor" };
+const EVENT_TEXT = { ok: "Düzeldi", warn: "Uyarı", critical: "Sorun", info: "Bilgi" };
 const ICON = {
   ok: "M4.5 8.2l2.4 2.4 4.6-5",
   warn: "M8 4.2v4.6M8 11.4v.1",
   critical: "M5.3 5.3l5.4 5.4M10.7 5.3l-5.4 5.4",
   pending: "M5 8h6",
+  info: "M8 7.4v4M8 4.6v.1",
 };
 
 const $ = (id) => document.getElementById(id);
@@ -43,6 +45,13 @@ function svg(tag, attrs = {}, ...kids) {
   return e;
 }
 function set(e, attrs) { for (const k in attrs) e.setAttribute(k, attrs[k]); }
+
+function setIcon(icon, level, label) {
+  set(icon, { class: "lv-" + level, "aria-label": label });
+  icon.replaceChildren(
+    svg("circle", { cx: 8, cy: 8, r: 8, fill: "currentColor" }),
+    svg("path", { d: ICON[level], fill: "none", stroke: "var(--sheet)", "stroke-width": 1.8, "stroke-linecap": "round", "stroke-linejoin": "round" }));
+}
 
 /* İpucu: işaretçi veya klavye odağı aynı içeriği gösterir. */
 const tip = $("tip");
@@ -177,11 +186,7 @@ class SiteRow {
   }
   update(s, start, end) {
     Object.assign(this, { s, start, end });
-    this.icon.setAttribute("class", "lv-" + s.level);
-    this.icon.setAttribute("aria-label", LEVEL_TEXT[s.level]);
-    this.icon.replaceChildren(
-      svg("circle", { cx: 8, cy: 8, r: 8, fill: "currentColor" }),
-      svg("path", { d: ICON[s.level], fill: "none", stroke: "var(--sheet)", "stroke-width": 1.8, "stroke-linecap": "round", "stroke-linejoin": "round" }));
+    setIcon(this.icon, s.level, LEVEL_TEXT[s.level]);
     this.name.textContent = s.name;
     this.link.href = s.url;
     this.link.textContent = s.url.replace(/^https?:\/\//, "").replace(/\/$/, "");
@@ -229,7 +234,7 @@ const charts = { cpu: new LineChart($("cpu-chart"), "İşlemci"), mem: new LineC
 let rows = [];
 let last = null;
 let range = "1h";
-try { const saved = localStorage.getItem("monitr-range"); if (saved in SPAN) range = saved; } catch { /* depolama kapalı olabilir */ }
+try { const saved = localStorage.getItem("monitor-range"); if (saved in SPAN) range = saved; } catch { /* depolama kapalı olabilir */ }
 
 function setBand(level, headline, issues) {
   document.body.dataset.level = level;
@@ -240,7 +245,7 @@ function setBand(level, headline, issues) {
     $("issues").dataset.key = key;
     $("issues").replaceChildren(...issues.map((t) => el("li", { textContent: t })));
   }
-  document.title = level === "ok" ? "Monit-r" : `${headline} | Monit-r`;
+  document.title = level === "ok" ? "Monitor" : `${headline} | Monitor`;
   $("favicon").href = "data:image/svg+xml," + encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="4" fill="${BAND[level]}"/></svg>`);
 }
@@ -277,6 +282,7 @@ function render(d) {
   $("outages").replaceChildren(...d.outages.map((o) => row([
     o.site, dayClock.format(o.start * 1000),
     o.end ? duration(o.end - o.start) : `${duration(Math.max(0, d.now - o.start))}, sürüyor`, o.reason])));
+  renderTelegram(d.telegram);
   if ($("data").open) renderTable(d);
 }
 
@@ -312,6 +318,59 @@ function renderTable(d) {
   $("data-body").replaceChildren(...out);
 }
 
+/* Kayıtlar: durum yanıtındaki sürüm değişince yeniden istenir. */
+const LOG_PAGE = 30;
+const dayName = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "long", weekday: "long" });
+let events = [], eventsVersion = null, logLimit = LOG_PAGE;
+
+async function loadEvents(version) {
+  if (version === eventsVersion) return;
+  const res = await fetch("api/events");
+  if (!res.ok) return; // sonraki yenilemede tekrar denenir
+  events = await res.json();
+  eventsVersion = version;
+  renderLog();
+}
+
+function dayLabel(date) {
+  const d = new Date();
+  if (date.toDateString() === d.toDateString()) return "Bugün";
+  d.setDate(d.getDate() - 1);
+  return date.toDateString() === d.toDateString() ? "Dün" : dayName.format(date);
+}
+
+function renderLog() {
+  const kind = document.querySelector("[name=kind]:checked").value;
+  const match = events.filter((e) => !kind || e.kind === kind);
+  const out = [];
+  let day = null, list = null;
+  for (const e of match.slice(0, logLimit)) {
+    const date = new Date(e.at * 1000), label = dayLabel(date);
+    if (label !== day) {
+      day = label;
+      list = el("ol");
+      out.push(el("h3", { textContent: label }), list);
+    }
+    const icon = svg("svg", { width: 16, height: 16, viewBox: "0 0 16 16", role: "img" });
+    setIcon(icon, e.level, EVENT_TEXT[e.level]);
+    list.append(el("li", {}, el("time", { textContent: clock.format(date), dateTime: date.toISOString() }), icon, el("span", { textContent: e.text })));
+  }
+  if (!out.length) out.push(el("p", { className: "empty", textContent: "Bu türde kayıt yok." }));
+  $("log").replaceChildren(...out);
+  $("log-more").hidden = match.length <= logLimit;
+}
+
+function renderTelegram(t) {
+  $("telegram").textContent = !t.enabled
+    ? "Telegram bildirimleri kapalı. Açmak için config.json içindeki telegram alanını doldurup servisi yeniden başlatın."
+    : t.error ? `Son Telegram bildirimi gönderilemedi: ${t.error}.` : "Site ve sunucu olayları Telegram'a da gönderiliyor.";
+}
+
+for (const input of document.querySelectorAll("[name=kind]")) {
+  input.addEventListener("change", () => { logLimit = LOG_PAGE; renderLog(); });
+}
+$("log-more").addEventListener("click", () => { logLimit += LOG_PAGE; renderLog(); });
+
 /* Yenileme */
 let timer = 0, request = null;
 async function refresh() {
@@ -327,11 +386,12 @@ async function refresh() {
     if (mine !== request) return;
     last = data;
     render(data);
+    loadEvents(data.eventsVersion).catch(console.error);
     $("updated").textContent = `Sunucu ${duration(data.system.uptime)} süredir açık. Son güncelleme ${new Date().toLocaleTimeString("tr-TR")}`;
   } catch (e) {
     if (mine !== request) return;
     console.error(e);
-    setBand("pending", "Monit-r'a ulaşılamıyor", [last ? "Aşağıdaki değerler eski. Bağlantı yeniden deneniyor." : "Bağlantı yeniden deneniyor."]);
+    setBand("pending", "Monitor'a ulaşılamıyor", [last ? "Aşağıdaki değerler eski. Bağlantı yeniden deneniyor." : "Bağlantı yeniden deneniyor."]);
   } finally {
     clearTimeout(timeout);
     if (mine === request) {
@@ -345,7 +405,7 @@ for (const input of document.querySelectorAll("[name=range]")) {
   input.checked = input.value === range;
   input.addEventListener("change", () => {
     range = input.value;
-    try { localStorage.setItem("monitr-range", range); } catch { /* önemli değil */ }
+    try { localStorage.setItem("monitor-range", range); } catch { /* önemli değil */ }
     $("body").classList.add("busy");
     refresh();
   });

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Monit-r</title>
+<title>Monitor</title>
 <link rel="icon" id="favicon" href="data:,">
 <link rel="stylesheet" href="style.css">
 <script src="app.js" defer></script>
@@ -13,7 +13,7 @@
 <header class="band">
   <div class="wrap">
     <div class="bar">
-      <p><strong>Monit-r</strong> <span id="host"></span></p>
+      <p><strong>Monitor</strong> <span id="host"></span></p>
       <form method="post" action="logout"><button>Çıkış yap</button></form>
     </div>
     <div class="diagnosis" aria-live="polite">
@@ -65,6 +65,20 @@
           <tbody id="outages"></tbody>
         </table>
       </div>
+    </section>
+
+    <section aria-labelledby="h-log">
+      <h2 id="h-log">Kayıtlar</h2>
+      <p class="telegram" id="telegram"></p>
+      <fieldset class="range" id="kinds">
+        <legend class="sr">Kayıt türü</legend>
+        <label><input type="radio" name="kind" value="" checked><span>Tümü</span></label>
+        <label><input type="radio" name="kind" value="site"><span>Siteler</span></label>
+        <label><input type="radio" name="kind" value="server"><span>Sunucu</span></label>
+        <label><input type="radio" name="kind" value="service"><span>Servis ve giriş</span></label>
+      </fieldset>
+      <div id="log"></div>
+      <button class="more" id="log-more" hidden>Daha eski kayıtları göster</button>
     </section>
 
     <details id="data">

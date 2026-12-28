@@ -165,7 +165,7 @@ func get(h http.Handler, path string, c *http.Cookie) *httptest.ResponseRecorder
 }
 
 func TestAuth(t *testing.T) {
-	h := newServer("dogru-parola", newSystemMonitor(nil), nil).handler()
+	h := newServer("dogru-parola", newSystemMonitor(nil), nil, openEventLog(""), nil).handler()
 	if w := get(h, "/api/status", nil); w.Code != 401 {
 		t.Errorf("oturumsuz api: %d", w.Code)
 	}
@@ -197,7 +197,7 @@ func TestAuth(t *testing.T) {
 }
 
 func TestLoginRateLimit(t *testing.T) {
-	h := newServer("dogru-parola", newSystemMonitor(nil), nil).handler()
+	h := newServer("dogru-parola", newSystemMonitor(nil), nil, openEventLog(""), nil).handler()
 	for i := range maxAttempts {
 		// İstemcinin uydurduğu ilk değer sınırı aşmaya yaramamalı.
 		if w := post(h, "yanlis", "1.1.1."+string(rune('0'+i%10))+", 203.0.113.1"); w.Code != 401 {

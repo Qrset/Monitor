@@ -1,4 +1,4 @@
-// Monit-r: sitelerin HTTP durumunu ve sunucu kaynaklarını izleyen tek dosyalık servis.
+// Monitor: sitelerin HTTP durumunu ve sunucu kaynaklarını izleyen tek dosyalık servis.
 package main
 
 import (
@@ -6,8 +6,11 @@ import (
 	"crypto/rand"
 	"errors"
 	"flag"
+	"fmt"
 	"log"
+	"net"
 	"net/http"
+	"os"
 	"os/signal"
 	"syscall"
 	"time"
@@ -30,6 +33,17 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	// Olay yazıp bildirim göndermeden önce adresin boş olduğundan emin ol.
+	ln, err := net.Listen("tcp", cfg.Listen)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	events := openEventLog(cfg.LogFile)
+	host, _ := os.Hostname()
+	tg := newTelegram(cfg.Telegram, host, events)
+	go tg.run(ctx)
+
 	sys := newSystemMonitor(cfg.Disks)
 	go sys.run(ctx)
 	sites := make([]*SiteMonitor, len(cfg.Sites))
@@ -39,8 +53,7 @@ func main() {
 	}
 
 	srv := &http.Server{
-		Addr:              cfg.Listen,
-		Handler:           newServer(cfg.Password, sys, sites).handler(),
+		Handler:           newServer(cfg.Password, sys, sites, events, tg).handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,
@@ -52,8 +65,11 @@ func main() {
 		defer cancel()
 		srv.Shutdown(sctx)
 	}()
-	log.Printf("Monit-r http://%s adresinde çalışıyor, %d site izleniyor", cfg.Listen, len(sites))
-	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+	log.Printf("Yönetici sayfası: http://%s", cfg.Listen)
+	tg.notify(events.add(kindService, levelInfo, fmt.Sprintf("Monitor başladı, %d site izleniyor", len(sites))))
+	go newWatcher(sys, sites, events, tg).run(ctx)
+	if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}
+	events.add(kindService, levelInfo, "Monitor durduruldu")
 }

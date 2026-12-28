@@ -118,7 +118,7 @@ h2 { font-size: 1.5rem; font-weight: 600; font-stretch: 85%; letter-spacing: -.0
 .site a { color: var(--ink-2); font-size: .875rem; overflow-wrap: anywhere; text-underline-offset: 3px; text-decoration-color: var(--rule); }
 .site a:hover { text-decoration-color: currentColor; }
 .reason { color: var(--crit); font-size: .9375rem; }
-.lv-ok { color: var(--good); } .lv-warn { color: var(--warn); } .lv-critical { color: var(--crit); } .lv-pending { color: var(--ink-2); }
+.lv-ok { color: var(--good); } .lv-warn { color: var(--warn); } .lv-critical { color: var(--crit); } .lv-pending, .lv-info { color: var(--ink-2); }
 .strip svg { display: block; width: 100%; height: 40px; overflow: visible; }
 .strip-foot { display: flex; justify-content: space-between; gap: .5rem; margin-top: .3rem; font-size: .8125rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .facts { display: grid; grid-template-columns: 3.2rem 4.8rem 4.6rem 4.6rem; gap: 1rem; margin: 0; }
@@ -173,6 +173,18 @@ details[open] summary { margin-bottom: .75rem; }
 }
 #tip b { display: block; font-weight: 600; font-size: 1rem; }
 
+/* Kayıtlar */
+.telegram { color: var(--ink-2); max-width: 65ch; }
+#kinds { margin-top: .75rem; flex-wrap: wrap; }
+#log h3 { margin: 1.25rem 0 .5rem; font-size: 1rem; font-weight: 600; }
+#log ol { list-style: none; margin: 0; padding: .4rem 0; background: var(--sheet); border-radius: 10px; }
+#log li { display: grid; grid-template-columns: 3rem 16px minmax(0, 1fr); gap: .75rem; padding: .4rem 1.5rem; }
+#log time { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+#log svg { margin-top: .25rem; }
+#log span { overflow-wrap: anywhere; }
+.more { margin-top: .75rem; background: none; border: 1px solid var(--ink-2); border-radius: 6px; padding: .4rem .85rem; cursor: pointer; }
+.more:hover { background: var(--rule); }
+
 /* Giriş */
 .login { min-height: 100vh; min-height: 100dvh; display: grid; align-items: center; background: #0b6250; color: #fff; }
 .login main { width: min(100% - 2.5rem, 24rem); margin-inline: auto; }
@@ -191,6 +203,7 @@ details[open] summary { margin-bottom: .75rem; }
   .sites > li { grid-template-columns: minmax(0, 1fr); padding-inline: 1.1rem; }
   .strip { grid-row: auto; }
   .facts { grid-template-columns: repeat(4, auto); justify-content: space-between; gap: .75rem; }
+  #log li { padding-inline: 1.1rem; }
   .resources { grid-template-columns: minmax(0, 1fr); }
   .resources figure { padding-inline: 1.1rem; }
   .disks li { grid-template-columns: 1fr auto; padding-inline: 1.1rem; }

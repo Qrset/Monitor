@@ -31,6 +31,25 @@ type SiteMonitor struct {
 	mu         sync.RWMutex
 	history    []check
 	certExpiry time.Time
+	fails      int   // art arda başarısız kontrol sayısı
+	failSince  int64 // bu serinin başlangıcı
+}
+
+type siteState struct {
+	last       check
+	fails      int
+	failSince  int64
+	certExpiry time.Time
+}
+
+func (m *SiteMonitor) state() siteState {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	s := siteState{fails: m.fails, failSince: m.failSince, certExpiry: m.certExpiry}
+	if n := len(m.history); n > 0 {
+		s.last = m.history[n-1]
+	}
+	return s
 }
 
 func newSiteMonitor(cfg SiteConfig, interval, timeout time.Duration) *SiteMonitor {
@@ -72,6 +91,14 @@ func (m *SiteMonitor) record(c check, expiry time.Time) {
 	if !expiry.IsZero() {
 		m.certExpiry = expiry
 	}
+	if c.ok {
+		m.fails = 0
+	} else {
+		if m.fails == 0 {
+			m.failSince = c.at
+		}
+		m.fails++
+	}
 	m.history = append(m.history, c)
 	if len(m.history) > int(keepHistory/m.interval) {
 		m.history = m.history[1:]
@@ -92,7 +119,7 @@ func (m *SiteMonitor) probe(ctx context.Context) (c check, certExpiry time.Time)
 		c.reason = "Adres geçersiz"
 		return c, certExpiry
 	}
-	req.Header.Set("User-Agent", "Monit-r/1.0")
+	req.Header.Set("User-Agent", "Monitor/1.0")
 	resp, err := m.client.Do(req)
 	c.ms = int32(time.Since(start).Milliseconds())
 	if err != nil {

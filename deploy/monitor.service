@@ -1,15 +1,18 @@
 [Unit]
-Description=Monit-r site ve sunucu izleme
+Description=Monitor site ve sunucu izleme
 After=network-online.target
 Wants=network-online.target
 
 [Service]
-ExecStart=/usr/local/bin/monit-r -config %d/config.json
+ExecStart=/usr/local/bin/monitor -config %d/config.json
 # Ayar dosyası root'a ait ve 0600 kalabilir; systemd servise salt okunur aktarır.
-LoadCredential=config.json:/etc/monit-r/config.json
+LoadCredential=config.json:/etc/monitor/config.json
 Restart=on-failure
 RestartSec=5
 DynamicUser=yes
+# Olay kaydı /var/lib/monitor/events.jsonl içinde kalıcıdır.
+StateDirectory=monitor
+StateDirectoryMode=0700
 MemoryMax=64M
 ProtectSystem=strict
 PrivateDevices=yes

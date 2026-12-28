@@ -119,6 +119,13 @@ func (m *SystemMonitor) snapshot() (SystemNow, []sysSample) {
 	return m.now, append([]sysSample(nil), m.history...)
 }
 
+// current, geçmişi kopyalamadan anlık değerleri ve son dakikaların ortalamasını döner.
+func (m *SystemMonitor) current(now time.Time) (SystemNow, load) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.now, recentLoad(m.history, now)
+}
+
 type cpuTimes struct{ idle, total uint64 }
 
 func readCPU() (cpuTimes, error) {
